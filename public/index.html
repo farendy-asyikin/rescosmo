@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>rescosmo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="phone" aria-label="rescosmo app">
+        <div class="status-bar">
+          <span>9:41</span>
+          <span class="signal" aria-hidden="true"></span>
+        </div>
+
+        <section class="screen active" id="welcomeScreen">
+          <div class="space-rings" aria-hidden="true"></div>
+          <div class="welcome-copy">
+            <p class="eyebrow">rescosmo</p>
+            <h1>Simulasikan keputusan hidupmu.</h1>
+          </div>
+
+          <div class="bot-hero" aria-hidden="true">
+            <div class="bot-head">
+              <div class="bot-face">
+                <span></span>
+                <span></span>
+                <i></i>
+              </div>
+              <div class="bot-ear left"></div>
+              <div class="bot-ear right"></div>
+            </div>
+            <div class="bot-body">
+              <div class="bot-core"></div>
+            </div>
+          </div>
+
+          <div class="welcome-action">
+            <p>Peta kecil untuk keputusan besar.</p>
+            <button class="primary-button" id="startButton" type="button">Get started</button>
+          </div>
+        </section>
+
+        <section class="screen" id="nameScreen">
+          <button class="ghost-button icon-button" id="backToWelcome" type="button" aria-label="Kembali">
+            <span aria-hidden="true">‹</span>
+          </button>
+          <div class="name-panel">
+            <p class="eyebrow">Pertama, kenalan dulu</p>
+            <h2>Nama kamu siapa?</h2>
+            <p class="muted">
+              Nama dan memory chat disimpan di browser ini, jadi bot bisa mengingat konteks tanpa login.
+            </p>
+            <form id="nameForm">
+              <label class="input-label" for="nameInput">Nama</label>
+              <input id="nameInput" name="name" type="text" autocomplete="name" maxlength="32" required />
+              <button class="primary-button" type="submit">Mulai chat</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="screen chat-screen" id="chatScreen">
+          <header class="chat-header">
+            <div>
+              <p class="eyebrow">Hey <span id="displayName">Naufal</span>,</p>
+              <h2>Keputusan apa yang mau kamu simulasikan?</h2>
+            </div>
+            <div class="header-actions">
+              <button class="ghost-button" id="resetButton" type="button">Reset</button>
+              <button class="ghost-button danger-button" id="logoutButton" type="button">Logout</button>
+            </div>
+          </header>
+
+          <div class="tone-row" role="group" aria-label="Mode tone">
+            <button class="tone-button active" data-tone="chill" type="button">Santai</button>
+            <button class="tone-button" data-tone="serious" type="button">Serius</button>
+            <button class="tone-button" data-tone="dry" type="button">Sarkas tipis</button>
+          </div>
+
+          <div class="memory-strip">
+            <span class="memory-dot" aria-hidden="true"></span>
+            <span id="memoryText">Memory aktif di browser ini.</span>
+          </div>
+
+          <div class="messages" id="messages" aria-live="polite"></div>
+
+          <div class="suggestions" id="suggestions">
+            <button type="button">Kalau aku resign bulan depan gimana?</button>
+            <button type="button">Kalau aku fokus belajar AI 3 bulan?</button>
+            <button type="button">Aku gagal interview, apa maknanya?</button>
+          </div>
+
+          <form class="chat-form" id="chatForm">
+            <input
+              id="messageInput"
+              type="text"
+              placeholder="Tulis keputusan atau masalahmu..."
+              autocomplete="off"
+              required
+            />
+            <button class="send-button" type="submit" aria-label="Kirim">
+              <span aria-hidden="true">→</span>
+            </button>
+          </form>
+
+          <button class="export-button" id="exportButton" type="button">Export markdown</button>
+        </section>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
