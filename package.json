@@ -7,8 +7,14 @@
     "start": "node server.js",
     "dev": "node server.js"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "ai",
+    "chatbot",
+    "decision-support",
+    "gemini",
+    "express"
+  ],
+  "author": "Naufal",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {

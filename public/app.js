@@ -31,9 +31,15 @@ const messageInput = document.querySelector("#messageInput");
 const messagesEl = document.querySelector("#messages");
 const suggestionsEl = document.querySelector("#suggestions");
 const memoryText = document.querySelector("#memoryText");
+const historyButton = document.querySelector("#historyButton");
+const historyPanel = document.querySelector("#historyPanel");
+const closeHistoryButton = document.querySelector("#closeHistoryButton");
+const historySummary = document.querySelector("#historySummary");
+const historyList = document.querySelector("#historyList");
 const resetButton = document.querySelector("#resetButton");
 const logoutButton = document.querySelector("#logoutButton");
 const exportButton = document.querySelector("#exportButton");
+const statusTime = document.querySelector("#statusTime");
 const toneButtons = [...document.querySelectorAll(".tone-button")];
 
 function loadState() {
@@ -84,22 +90,110 @@ function createElement(tag, className, text) {
   return element;
 }
 
+function updateStatusTime() {
+  const now = new Date();
+  const parts = [now.getHours(), now.getMinutes(), now.getSeconds()].map((part) =>
+    String(part).padStart(2, "0"),
+  );
+  statusTime.textContent = parts.join(":");
+}
+
 function render() {
   displayName.textContent = state.name || "teman";
   nameInput.value = state.name || "";
-  toneButtons.forEach((button) => {
-    button.classList.toggle("active", button.dataset.tone === state.tone);
-  });
-
-  const notesCount = state.memory.notes.length;
-  memoryText.textContent = notesCount
-    ? `Memory aktif: ${notesCount} catatan tentang kamu.`
-    : "Memory aktif di browser ini.";
-
+  renderToneButtons();
+  renderMemoryCounter();
+  renderHistory();
   renderMessages();
 }
 
-function renderMessages() {
+function renderMemoryCounter() {
+  const notesCount = state.memory.notes.length;
+  const chatCount = state.messages.filter((message) => message.role === "user").length;
+  const chatLabel = `${chatCount} chat`;
+  const memoryLabel = notesCount ? `${notesCount} catatan` : "memori kosong";
+
+  memoryText.textContent = `Riwayat: ${chatLabel} | Memori: ${memoryLabel}`;
+}
+
+function renderToneButtons() {
+  toneButtons.forEach((button) => {
+    button.classList.toggle("active", button.dataset.tone === state.tone);
+  });
+}
+
+function getBotPayload(message) {
+  const variants = message.variants || message.data?.tone_variants;
+  return variants?.[state.tone] || message.data || { reply: message.text || "" };
+}
+
+function getHistoryItems() {
+  return state.messages
+    .map((message, index) => ({ message, index }))
+    .filter((item) => item.message.role === "user")
+    .map((item) => {
+      const nextBot = state.messages.slice(item.index + 1).find((message) => message.role === "bot");
+      const botPayload = nextBot ? getBotPayload(nextBot) : null;
+
+      return {
+        index: item.index,
+        title: shortPreview(item.message.text, 68),
+        meta: botPayload?.decision_label || "Menunggu respons rescosmo",
+      };
+    })
+    .reverse();
+}
+
+function shortPreview(text, max = 80) {
+  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+  return cleanText.length > max ? `${cleanText.slice(0, max - 3)}...` : cleanText;
+}
+
+function renderHistory() {
+  const items = getHistoryItems();
+  const notesCount = state.memory.notes.length;
+  historySummary.textContent = items.length
+    ? `${items.length} chat tersimpan di browser ini. Memori aktif: ${notesCount} catatan.`
+    : "Belum ada riwayat chat. Mulai kirim satu keputusan dulu.";
+  historyList.replaceChildren();
+
+  if (!items.length) {
+    const empty = createElement("p", "history-empty", "Riwayat akan muncul setelah kamu mengirim chat.");
+    historyList.appendChild(empty);
+    return;
+  }
+
+  items.forEach((item) => {
+    const button = createElement("button", "history-item");
+    button.type = "button";
+    button.dataset.messageIndex = String(item.index);
+    button.appendChild(createElement("strong", "", item.title));
+    button.appendChild(createElement("span", "", item.meta));
+    historyList.appendChild(button);
+  });
+}
+
+function openHistoryPanel() {
+  renderHistory();
+  historyPanel.classList.add("active");
+  historyPanel.setAttribute("aria-hidden", "false");
+  historyButton.setAttribute("aria-expanded", "true");
+}
+
+function closeHistoryPanel() {
+  historyPanel.classList.remove("active");
+  historyPanel.setAttribute("aria-hidden", "true");
+  historyButton.setAttribute("aria-expanded", "false");
+}
+
+function scrollToMessage(index) {
+  closeHistoryPanel();
+  const target = messagesEl.querySelector(`[data-message-index="${index}"]`);
+  target?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderMessages({ preserveScroll = false } = {}) {
+  const previousScrollTop = messagesEl.scrollTop;
   messagesEl.replaceChildren();
 
   if (!state.messages.length) {
@@ -119,16 +213,20 @@ function renderMessages() {
     return;
   }
 
-  state.messages.forEach((message) => {
+  state.messages.forEach((message, index) => {
     if (message.role === "user") {
-      messagesEl.appendChild(createElement("article", "message user", message.text));
+      const article = createElement("article", "message user", message.text);
+      article.dataset.messageIndex = String(index);
+      messagesEl.appendChild(article);
       return;
     }
 
-    messagesEl.appendChild(createBotMessage(message.data, message.text));
+    const article = createBotMessage(getBotPayload(message), message.text);
+    article.dataset.messageIndex = String(index);
+    messagesEl.appendChild(article);
   });
 
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  messagesEl.scrollTop = preserveScroll ? previousScrollTop : messagesEl.scrollHeight;
 }
 
 function createBotMessage(data, fallbackText = "") {
@@ -206,7 +304,7 @@ function createBotMessage(data, fallbackText = "") {
 }
 
 function addLoadingMessage() {
-  const loading = createElement("article", "message bot loading", "Menyusun simulasi timeline kosmik...");
+  const loading = createElement("article", "message bot loading", "Menyusun simulasi keputusan...");
   loading.dataset.loading = "true";
   messagesEl.appendChild(loading);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -277,12 +375,15 @@ async function sendMessage(text) {
       throw requestError;
     }
 
+    const selectedPayload = payload.tone_variants?.[state.tone] || payload;
+
     state.messages.push({
       role: "bot",
-      text: payload.reply,
-      data: payload,
+      text: selectedPayload.reply,
+      data: selectedPayload,
+      variants: payload.tone_variants || null,
     });
-    remember(payload, cleanText);
+    remember(selectedPayload, cleanText);
   } catch (error) {
     const isMissingKey = error.code === "MISSING_GEMINI_API_KEY";
     state.messages.push({
@@ -290,7 +391,7 @@ async function sendMessage(text) {
       text: error.message,
       data: {
         reply: error.message,
-        decision_label: isMissingKey ? "Setup dibutuhkan" : "Respons belum stabil",
+        decision_label: isMissingKey ? "Konfigurasi dibutuhkan" : "Respons belum stabil",
         timeline: [],
         risks: [],
         scenarios: null,
@@ -318,7 +419,7 @@ function exportMarkdown() {
       return;
     }
 
-    const data = message.data || {};
+    const data = getBotPayload(message);
     lines.push("## rescosmo", data.reply || message.text || "");
 
     if (data.timeline?.length) {
@@ -329,7 +430,7 @@ function exportMarkdown() {
     }
 
     if (data.cosmic_lens) {
-      lines.push("", "### Perspektif Kosmik", data.cosmic_lens);
+      lines.push("", "### Perspektif kosmik", data.cosmic_lens);
     }
 
     lines.push("");
@@ -374,11 +475,44 @@ suggestionsEl.addEventListener("click", (event) => {
   sendMessage(button.textContent);
 });
 
+historyButton.addEventListener("click", () => {
+  if (historyPanel.classList.contains("active")) {
+    closeHistoryPanel();
+    return;
+  }
+
+  openHistoryPanel();
+});
+
+closeHistoryButton.addEventListener("click", closeHistoryPanel);
+
+historyPanel.addEventListener("click", (event) => {
+  if (event.target === historyPanel) {
+    closeHistoryPanel();
+  }
+});
+
+historyList.addEventListener("click", (event) => {
+  const button = event.target.closest(".history-item");
+  if (!button) return;
+  scrollToMessage(button.dataset.messageIndex);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && historyPanel.classList.contains("active")) {
+    closeHistoryPanel();
+  }
+});
+
 toneButtons.forEach((button) => {
   button.addEventListener("click", () => {
+    if (state.tone === button.dataset.tone) return;
+
     state.tone = button.dataset.tone;
     saveState();
-    render();
+    renderToneButtons();
+    renderHistory();
+    renderMessages({ preserveScroll: true });
   });
 });
 
@@ -392,6 +526,7 @@ resetButton.addEventListener("click", () => {
   };
   saveState();
   suggestionsEl.style.display = "";
+  closeHistoryPanel();
   render();
 });
 
@@ -404,11 +539,15 @@ logoutButton.addEventListener("click", () => {
   };
   messageInput.value = "";
   suggestionsEl.style.display = "";
+  closeHistoryPanel();
   render();
   showScreen("name");
 });
 
 exportButton.addEventListener("click", exportMarkdown);
+
+updateStatusTime();
+setInterval(updateStatusTime, 1000);
 
 if (state.name) {
   showScreen("chat");

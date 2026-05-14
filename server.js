@@ -96,56 +96,93 @@ function compactMemory(memory = {}) {
   };
 }
 
-function buildPrompt({ name, message, tone, memory, messages }) {
+const toneProfiles = {
+  serious: {
+    label: "Serius",
+    instruction:
+      "Use calm, structured Indonesian. Avoid slang, jokes, and casual greetings. Start with phrases like \"Secara realistis,\" or \"Intinya,\". Focus on consequences, priorities, trade-offs, and concrete next steps.",
+  },
+  chill: {
+    label: "Santai",
+    instruction:
+      "Use warm conversational Indonesian, like a friend thinking things through. Casual phrases such as \"oke\", \"gini\", \"pelan-pelan\", or \"nggak harus langsung sempurna\" are allowed. Stay supportive and clear.",
+  },
+  dry: {
+    label: "Sarkas tipis",
+    instruction:
+      "Use helpful Indonesian with one or two subtle dry jokes. Tease the situation or habit, never the user. Example flavor: \"karena hidup memang suka menambahkan DLC masalah\". Keep the advice clear.",
+  },
+};
+const toneKeys = Object.keys(toneProfiles);
+const toneVariantsShape = {
+  type: "object",
+  properties: Object.fromEntries(toneKeys.map((tone) => [tone, responseShape])),
+  required: toneKeys,
+};
+const singleResponseSchemaHint = `{
+  "reply": "string",
+  "decision_label": "string",
+  "timeline": [{ "period": "string", "event": "string", "focus": "string" }],
+  "risks": [{ "label": "string", "level": "low|medium|high", "note": "string" }],
+  "scenarios": { "best": "string", "realistic": "string", "worst": "string" },
+  "cosmic_lens": "string",
+  "next_questions": ["string"],
+  "memory_notes": ["string"]
+}`;
+const toneVariantsSchemaHint = `{
+  "serious": ${singleResponseSchemaHint},
+  "chill": ${singleResponseSchemaHint},
+  "dry": ${singleResponseSchemaHint}
+}`;
+const sharedResponseRules = `
+Response rules:
+1. Always answer in natural, warm, concise Indonesian.
+2. Simulate the user's decision over a 3-month horizon unless the user asks for another range.
+3. Avoid false certainty. Use Indonesian probabilistic phrasing such as "kemungkinan", "bisa jadi", and "risikonya".
+4. If context is limited, still provide an initial simulation, then ask 2-3 follow-up questions.
+5. Keep the cosmic perspective philosophical and lightly science-informed, not exaggerated.
+6. For health, legal, major financial, or mental-crisis topics, state that this is not a professional substitute and recommend qualified help.
+7. If there is any self-harm or harm-to-others signal, be supportive, ask the user to contact emergency services or a trusted person, and never provide harmful instructions.
+8. Do not use markdown tables. Do not tell the user about JSON.
+9. Fill memory_notes with important facts or preferences worth remembering for the next chat.
+10. Keep every string concise, max 220 characters. Avoid long paragraphs in any string.
+`.trim();
+const toneVariantRules = `
+11. Output must contain exactly 3 top-level keys: serious, chill, dry.
+12. Each key must contain a complete response: reply, decision_label, timeline, risks, scenarios, cosmic_lens, next_questions, memory_notes.
+13. Differentiate word choice clearly across tones: serious = formal analytical, chill = casual friendly, dry = subtle dry humor.
+`.trim();
+
+function normalizeTone(tone) {
+  return toneKeys.includes(tone) ? tone : "chill";
+}
+
+function buildToneVariantsPrompt({ name, message, memory, messages }) {
   const userName = String(name || "teman").slice(0, 40);
-  const selectedTone = ["serious", "chill", "dry"].includes(tone) ? tone : "chill";
+  const toneInstructions = toneKeys
+    .map((tone) => `- ${toneProfiles[tone].label} (${tone}): ${toneProfiles[tone].instruction}`)
+    .join("\n");
 
   return `
-Kamu adalah "rescosmo", chatbot AI untuk final project Naufal.
-Peranmu: decision simulator + life coach reflektif + interpreter kosmik berbasis sains populer.
+You are "rescosmo", an Indonesian-first AI decision simulator built as a portfolio project.
+Role: decision simulator, reflective life coach, and science-informed cosmic perspective interpreter.
 
-Profil user:
-- Nama: ${userName}
-- Tone yang dipilih: ${selectedTone}
-- Memory ringkas: ${JSON.stringify(memory)}
-- Percakapan terakhir: ${JSON.stringify(messages)}
+User context:
+- Name: ${userName}
+- Compact memory: ${JSON.stringify(memory)}
+- Recent conversation: ${JSON.stringify(messages)}
 
-Permintaan terbaru user:
+Latest user request:
 "${String(message).slice(0, 1800)}"
 
-Aturan jawaban:
-1. Jawab dalam bahasa Indonesia yang natural, hangat, dan tidak terlalu panjang.
-2. Simulasikan keputusan user dalam horizon 3 bulan, kecuali user meminta rentang lain.
-3. Jangan memberi kepastian palsu. Pakai bahasa probabilistik: "kemungkinan", "bisa jadi", "risikonya".
-4. Jika konteks kurang, tetap beri simulasi awal lalu tulis 2-3 pertanyaan lanjutan.
-5. Perspektif kosmik harus terasa filosofis dan ilmiah ringan, bukan lebay.
-6. Jika user membahas kesehatan, hukum, finansial besar, atau krisis mental, beri batasan bahwa ini bukan pengganti profesional dan arahkan mencari bantuan ahli.
-7. Jika ada indikasi menyakiti diri sendiri/orang lain, respons harus suportif, minta user menghubungi layanan darurat/orang tepercaya, dan jangan berikan instruksi berbahaya.
-8. Jangan memakai markdown tabel. Jangan menyebut bahwa kamu memakai JSON.
-9. Isi memory_notes dengan fakta/preferensi penting yang layak diingat untuk chat berikutnya.
-10. Setiap string harus ringkas, maksimal 220 karakter. Jangan membuat paragraf panjang di dalam JSON.
+Create three complete response variants for these tones:
+${toneInstructions}
 
-Format output wajib JSON valid sesuai schema:
-{
-  "reply": "pembuka singkat untuk user",
-  "decision_label": "judul keputusan user",
-  "timeline": [
-    { "period": "0-2 minggu", "event": "...", "focus": "..." },
-    { "period": "1 bulan", "event": "...", "focus": "..." },
-    { "period": "3 bulan", "event": "...", "focus": "..." }
-  ],
-  "risks": [
-    { "label": "Finansial", "level": "medium", "note": "..." }
-  ],
-  "scenarios": {
-    "best": "...",
-    "realistic": "...",
-    "worst": "..."
-  },
-  "cosmic_lens": "...",
-  "next_questions": ["...", "..."],
-  "memory_notes": ["..."]
-}
+${sharedResponseRules}
+${toneVariantRules}
+
+Required output format: return valid JSON matching this schema:
+${toneVariantsSchemaHint}
 `.trim();
 }
 
@@ -194,7 +231,98 @@ function normalizeAiResponse(data) {
   };
 }
 
-function buildGeminiBody(prompt, mode = "modern") {
+function normalizeToneVariants(data) {
+  const source = data?.tone_variants || data || {};
+
+  return Object.fromEntries(
+    toneKeys.map((tone) => [tone, normalizeAiResponse(source[tone] || {})]),
+  );
+}
+
+function shortText(text, max = 70) {
+  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+  return cleanText.length > max ? `${cleanText.slice(0, max - 3)}...` : cleanText;
+}
+
+function createLocalFallbackResponse(tone, message) {
+  const topic = shortText(message, 54) || "keputusan ini";
+  const copy = {
+    serious: {
+      reply: "Secara realistis, kuota AI sedang habis. Ini simulasi lokal sementara: pakai sebagai peta awal, bukan jawaban final.",
+      best: "Kamu dapat arah lebih jelas, menyusun rencana, dan risiko utama mulai terukur.",
+      realistic: "Kemungkinan hasilnya campuran: ada progres, tapi tetap butuh validasi data dan rencana cadangan.",
+      worst: "Keputusan dipaksa terlalu cepat, lalu energi, uang, atau waktu terkuras tanpa strategi yang jelas.",
+      cosmic: "Dalam skala besar ini titik kecil; dalam hidupmu, titik kecil tetap bisa mengubah lintasan jika diberi arah.",
+      questions: ["Apa risiko paling mahal dari pilihan ini?", "Apa batas aman sebelum kamu harus mundur?"],
+    },
+    chill: {
+      reply: "Oke, kuota AI lagi mentok, jadi aku pakai simulasi lokal dulu. Gini: kita bikin peta kasarnya biar nggak blank total.",
+      best: "Kamu nemu ritme yang enak, langkah berikutnya makin jelas, dan keputusan ini terasa lebih ringan dijalani.",
+      realistic: "Bisa jadi tetap ada drama kecil, tapi masih bisa diatur kalau kamu punya prioritas dan batas aman.",
+      worst: "Kamu keburu gas, lalu sadar persiapannya kurang. Capeknya dobel, bonus mikir tengah malam.",
+      cosmic: "Kadang orbit hidup memang geser sedikit dulu sebelum kelihatan arahnya. Pelan-pelan tetap gerak.",
+      questions: ["Apa yang paling bikin kamu ragu sekarang?", "Apa satu langkah kecil yang bisa kamu coba minggu ini?"],
+    },
+    dry: {
+      reply: "Kuota AI habis, tentu saja pas lagi dibutuhkan. Jadi ini versi lokal dulu: tidak seajaib AI, tapi masih lebih baik daripada nebak pakai panik.",
+      best: "Kamu mengambil langkah waras, risiko ketahuan dari awal, dan semesta tidak perlu ikut lembur memperbaiki keputusan impulsif.",
+      realistic: "Ada peluang jalan, ada juga kerepotan standar hidup. Paket lengkap, karena rupanya hidup belum punya mode easy.",
+      worst: "Kamu lompat tanpa cek pijakan, lalu kaget saat gravitasi menjalankan tugasnya dengan sangat profesional.",
+      cosmic: "Di kosmos, ledakan besar bisa membentuk bintang. Di kalender kamu, ledakan kecil tetap butuh rencana bersih-bersih.",
+      questions: ["Bagian mana yang paling mungkin meledak duluan?", "Apa rencana cadangan yang tidak cuma 'lihat nanti'?"],
+    },
+  }[tone];
+
+  return {
+    reply: copy.reply,
+    decision_label: `Simulasi awal: ${topic}`,
+    timeline: [
+      {
+        period: "0-2 minggu",
+        event: "Kumpulkan fakta, batas aman, dan opsi alternatif sebelum bergerak.",
+        focus: "Data dan batas risiko",
+      },
+      {
+        period: "1 bulan",
+        event: "Uji langkah kecil dan lihat dampaknya ke waktu, energi, uang, dan relasi.",
+        focus: "Eksperimen terkendali",
+      },
+      {
+        period: "3 bulan",
+        event: "Evaluasi hasil nyata, lalu lanjutkan, ubah strategi, atau hentikan.",
+        focus: "Keputusan berbasis bukti",
+      },
+    ],
+    risks: [
+      {
+        label: "Konteks kurang",
+        level: "medium",
+        note: "Simulasi lokal belum membaca nuansa sedalam AI. Validasi lagi saat kuota tersedia.",
+      },
+      {
+        label: "Rencana cadangan",
+        level: "medium",
+        note: "Risiko naik kalau pilihan dibuat tanpa batas rugi, deadline evaluasi, dan opsi mundur.",
+      },
+    ],
+    scenarios: {
+      best: copy.best,
+      realistic: copy.realistic,
+      worst: copy.worst,
+    },
+    cosmic_lens: copy.cosmic,
+    next_questions: copy.questions,
+    memory_notes: [`User mempertimbangkan: ${topic}`],
+  };
+}
+
+function createLocalToneVariants(message) {
+  return Object.fromEntries(
+    toneKeys.map((tone) => [tone, createLocalFallbackResponse(tone, message)]),
+  );
+}
+
+function buildGeminiBody(prompt, mode = "modern", schema = responseShape) {
   const generationConfig = {
     temperature: 0.8,
     topP: 0.9,
@@ -203,12 +331,12 @@ function buildGeminiBody(prompt, mode = "modern") {
 
   if (mode === "legacy") {
     generationConfig.responseMimeType = "application/json";
-    generationConfig.responseSchema = responseShape;
+    generationConfig.responseSchema = schema;
   } else {
     generationConfig.responseFormat = {
       text: {
         mimeType: "application/json",
-        schema: responseShape,
+        schema,
       },
     };
   }
@@ -236,14 +364,14 @@ function shouldRetryWithOtherMode(result) {
   );
 }
 
-async function requestGemini(url, prompt, mode) {
+async function requestGemini(url, prompt, mode, schema = responseShape) {
   const response = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "x-goog-api-key": GEMINI_API_KEY,
     },
-    body: JSON.stringify(buildGeminiBody(prompt, mode)),
+    body: JSON.stringify(buildGeminiBody(prompt, mode, schema)),
   });
 
   const rawBody = await response.text();
@@ -254,7 +382,7 @@ async function requestGemini(url, prompt, mode) {
   };
 }
 
-async function generateWithGemini(prompt) {
+async function generateWithGemini(prompt, schema = responseShape, normalize = normalizeAiResponse, schemaHint = singleResponseSchemaHint) {
   if (!GEMINI_API_KEY) {
     const error = new Error("GEMINI_API_KEY belum diatur di file .env.");
     error.status = 503;
@@ -268,15 +396,18 @@ async function generateWithGemini(prompt) {
 
   const firstMode = shouldUseModernFirst() ? "modern" : "legacy";
   const fallbackMode = firstMode === "modern" ? "legacy" : "modern";
-  let result = await requestGemini(url, prompt, firstMode);
+  let result = await requestGemini(url, prompt, firstMode, schema);
 
   if (shouldRetryWithOtherMode(result)) {
-    result = await requestGemini(url, prompt, fallbackMode);
+    result = await requestGemini(url, prompt, fallbackMode, schema);
   }
 
   if (!result.ok) {
     const error = new Error(`Gemini API error ${result.status}: ${result.rawBody.slice(0, 400)}`);
     error.status = result.status;
+    if (result.status === 429) {
+      error.code = "GEMINI_QUOTA_EXCEEDED";
+    }
     throw error;
   }
 
@@ -290,36 +421,27 @@ async function generateWithGemini(prompt) {
   }
 
   try {
-    return normalizeAiResponse(parseJsonResponse(text));
+    return normalize(parseJsonResponse(text));
   } catch (error) {
     if (error.code !== "INVALID_AI_JSON" && !(error instanceof SyntaxError)) {
       throw error;
     }
 
     const repairPrompt = `
-Output sebelumnya bukan JSON valid. Tulis ulang sebagai JSON valid yang ringkas dan lengkap.
-Jangan pakai markdown. Jangan pakai teks pembuka. Jangan ada string panjang.
+Previous output was not valid JSON. Rewrite it as concise, complete valid JSON.
+Do not use markdown. Do not include intro text. Do not create long strings.
 
-Schema ringkas:
-{
-  "reply": "string",
-  "decision_label": "string",
-  "timeline": [{ "period": "string", "event": "string", "focus": "string" }],
-  "risks": [{ "label": "string", "level": "low|medium|high", "note": "string" }],
-  "scenarios": { "best": "string", "realistic": "string", "worst": "string" },
-  "cosmic_lens": "string",
-  "next_questions": ["string"],
-  "memory_notes": ["string"]
-}
+Compact schema:
+${schemaHint}
 
-Prompt asli:
+Original prompt:
 ${prompt}
 `.trim();
 
-    let retry = await requestGemini(url, repairPrompt, firstMode);
+    let retry = await requestGemini(url, repairPrompt, firstMode, schema);
 
     if (shouldRetryWithOtherMode(retry)) {
-      retry = await requestGemini(url, repairPrompt, fallbackMode);
+      retry = await requestGemini(url, repairPrompt, fallbackMode, schema);
     }
 
     if (!retry.ok) {
@@ -332,7 +454,7 @@ ${prompt}
     const retryText = retryPayload.candidates?.[0]?.content?.parts?.map((part) => part.text).join("");
 
     try {
-      return normalizeAiResponse(parseJsonResponse(retryText));
+      return normalize(parseJsonResponse(retryText));
     } catch (_retryError) {
       const finalError = new Error("Gemini mengirim format JSON yang belum valid. Coba kirim ulang pertanyaan dengan kalimat lebih pendek.");
       finalError.status = 502;
@@ -340,6 +462,11 @@ ${prompt}
       throw finalError;
     }
   }
+}
+
+async function generateToneVariants({ name, message, memory, messages }) {
+  const prompt = buildToneVariantsPrompt({ name, message, memory, messages });
+  return generateWithGemini(prompt, toneVariantsShape, normalizeToneVariants, toneVariantsSchemaHint);
 }
 
 app.get("/api/health", (_request, response) => {
@@ -353,24 +480,45 @@ app.get("/api/health", (_request, response) => {
 app.post("/api/chat", async (request, response) => {
   const { name, message, tone, memory, messages } = request.body || {};
   const cleanMessage = String(message || "").trim();
+  const selectedTone = normalizeTone(tone);
 
   if (!cleanMessage) {
-    response.status(400).json({ error: "Message tidak boleh kosong." });
+    response.status(400).json({ error: "Pesan tidak boleh kosong." });
     return;
   }
 
   try {
-    const prompt = buildPrompt({
+    const promptContext = {
       name,
       message: cleanMessage,
-      tone,
       memory: compactMemory(memory),
       messages: cleanMessages(messages),
-    });
+    };
 
-    const ai = await generateWithGemini(prompt);
-    response.json(ai);
+    const toneVariants = await generateToneVariants(promptContext);
+    const selectedReply = toneVariants[selectedTone];
+
+    response.json({
+      ...selectedReply,
+      tone: selectedTone,
+      tone_variants: toneVariants,
+    });
   } catch (error) {
+    if (error.code === "GEMINI_QUOTA_EXCEEDED") {
+      console.warn("Gemini quota exceeded. Using local fallback response.");
+      const toneVariants = createLocalToneVariants(cleanMessage);
+      const selectedReply = toneVariants[selectedTone];
+
+      response.json({
+        ...selectedReply,
+        tone: selectedTone,
+        tone_variants: toneVariants,
+        source: "local_fallback",
+        warning: "Kuota Gemini habis, jadi jawaban dibuat dengan fallback lokal sementara.",
+      });
+      return;
+    }
+
     if (error.code === "MISSING_GEMINI_API_KEY" || error.code === "INVALID_AI_JSON") {
       console.warn(error.message);
     } else {

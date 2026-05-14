@@ -16,7 +16,7 @@
     <main class="app-shell">
       <section class="phone" aria-label="rescosmo app">
         <div class="status-bar">
-          <span>9:41</span>
+          <span class="status-time" id="statusTime">00:00:00</span>
           <span class="signal" aria-hidden="true"></span>
         </div>
 
@@ -27,7 +27,8 @@
             <h1>Simulasikan keputusan hidupmu.</h1>
           </div>
 
-          <div class="bot-hero" aria-hidden="true">
+          <div class="bot-hero" role="img" aria-label="Maskot rescosmo menyapa">
+            <div class="bot-intro">Hai, aku rescosmo.</div>
             <div class="bot-head">
               <div class="bot-face">
                 <span></span>
@@ -44,7 +45,7 @@
 
           <div class="welcome-action">
             <p>Peta kecil untuk keputusan besar.</p>
-            <button class="primary-button" id="startButton" type="button">Get started</button>
+            <button class="primary-button" id="startButton" type="button">Mulai sekarang</button>
           </div>
         </section>
 
@@ -56,7 +57,7 @@
             <p class="eyebrow">Pertama, kenalan dulu</p>
             <h2>Nama kamu siapa?</h2>
             <p class="muted">
-              Nama dan memory chat disimpan di browser ini, jadi bot bisa mengingat konteks tanpa login.
+              Nama dan memori chat disimpan di browser ini, jadi bot bisa mengingat konteks tanpa login.
             </p>
             <form id="nameForm">
               <label class="input-label" for="nameInput">Nama</label>
@@ -69,12 +70,12 @@
         <section class="screen chat-screen" id="chatScreen">
           <header class="chat-header">
             <div>
-              <p class="eyebrow">Hey <span id="displayName">Naufal</span>,</p>
+              <p class="eyebrow">Hai <span id="displayName">teman</span>,</p>
               <h2>Keputusan apa yang mau kamu simulasikan?</h2>
             </div>
             <div class="header-actions">
               <button class="ghost-button" id="resetButton" type="button">Reset</button>
-              <button class="ghost-button danger-button" id="logoutButton" type="button">Logout</button>
+              <button class="ghost-button danger-button" id="logoutButton" type="button">Keluar</button>
             </div>
           </header>
 
@@ -84,16 +85,37 @@
             <button class="tone-button" data-tone="dry" type="button">Sarkas tipis</button>
           </div>
 
-          <div class="memory-strip">
+          <button
+            class="memory-strip"
+            id="historyButton"
+            type="button"
+            aria-expanded="false"
+            aria-controls="historyPanel"
+          >
             <span class="memory-dot" aria-hidden="true"></span>
-            <span id="memoryText">Memory aktif di browser ini.</span>
+            <span id="memoryText">Memori aktif di browser ini.</span>
+            <span class="memory-action">Riwayat</span>
+          </button>
+
+          <div class="history-panel" id="historyPanel" aria-hidden="true">
+            <div class="history-card" role="dialog" aria-modal="false" aria-labelledby="historyTitle">
+              <div class="history-header">
+                <div>
+                  <p class="history-kicker">Riwayat lokal</p>
+                  <h3 id="historyTitle">Riwayat chat</h3>
+                </div>
+                <button class="ghost-button" id="closeHistoryButton" type="button">Tutup</button>
+              </div>
+              <p class="history-summary" id="historySummary">Belum ada riwayat chat.</p>
+              <div class="history-list" id="historyList"></div>
+            </div>
           </div>
 
           <div class="messages" id="messages" aria-live="polite"></div>
 
           <div class="suggestions" id="suggestions">
-            <button type="button">Kalau aku resign bulan depan gimana?</button>
-            <button type="button">Kalau aku fokus belajar AI 3 bulan?</button>
+            <button type="button">Aku berencana investasi emas LM 100 gram dalam 3 bulan. Coba simulasikan.</button>
+            <button type="button">Kalau aku fokus belajar AI selama 3 bulan?</button>
             <button type="button">Aku gagal interview, apa maknanya?</button>
           </div>
 
@@ -110,7 +132,7 @@
             </button>
           </form>
 
-          <button class="export-button" id="exportButton" type="button">Export markdown</button>
+          <button class="export-button" id="exportButton" type="button">Ekspor markdown</button>
         </section>
       </section>
     </main>
